@@ -2,7 +2,7 @@
 
 Free alternative to Splitwise and Tricount: no logins, no accounts, no collecting your private data, no shenanigans. I built it for myself, then found a way to share it with everyone.
 
-**Live app:** https://barretobit.github.io/evens/
+**Live app:** https://barretobit.github.io/evens
 
 ## Features
 
