@@ -115,12 +115,10 @@ evens/
 └── tests/                # checks for the money math, links and merging (node --test)
 ```
 
-To try it locally, serve the folder with any static server (for example `python -m http.server 8080`) and open http://localhost:8080/.
+## Disclaimer
 
-## 📜 License & Disclaimer
-
-[MIT](LICENSE). Evens is a **calculator for shared costs**, not a payment app: it never moves money. 🚫💳
-Your splits live only on your phone, so **export a backup** now and then if they matter to you. 🛟
+Evens is a **calculator for shared costs**, not a payment app: it never moves money.
+Your splits live only on your phone, so **export a backup** now and then if they matter to you.
 
 ---
 
