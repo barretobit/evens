@@ -193,6 +193,31 @@ function currencySelect(value, id) {
   );
 }
 
+// ---------- categories ----------
+// The app says "split" for what the code calls a trip. Each split has one of these categories.
+
+const CATEGORIES = [
+  { key: "trip", emoji: "🧳", label: "Trip", example: "Lisbon 2026" },
+  { key: "vacation", emoji: "🌴", label: "Vacation", example: "Algarve in August" },
+  { key: "restaurant", emoji: "🍴", label: "Restaurant", example: "Friday dinner" },
+  { key: "home", emoji: "🏠", label: "Home", example: "Our flat" },
+  { key: "couple", emoji: "💑", label: "Couple", example: "Ana and Bo" },
+  { key: "event", emoji: "🎉", label: "Event", example: "Ana's birthday" },
+  { key: "other", emoji: "🧾", label: "Other", example: "Football team" },
+];
+
+// A key from a newer version of the app shows as "Other", but is kept as it is.
+function categoryOf(key) {
+  return CATEGORIES.find((c) => c.key === key) || { ...CATEGORIES[CATEGORIES.length - 1], key };
+}
+
+function categorySelect(value, id) {
+  const known = CATEGORIES.some((c) => c.key === value);
+  const options = CATEGORIES.map((c) => h("option", { value: c.key }, `${c.emoji} ${c.label}`));
+  if (!known) options.unshift(h("option", { value }, `${categoryOf(value).emoji} Other`));
+  return h("select", { id, value }, options);
+}
+
 // ---------- routing: history entries, so Android's back button works ----------
 
 let route = { view: "home", depth: 0 };
@@ -321,27 +346,29 @@ function viewHome() {
     topbar({ title: null, actions: [installBtn, aboutBtn] }),
     iosHint(),
     trips.length
-      ? [h("h2", { class: "section-title" }, "My trips"), h("ul", { class: "list" }, trips.map(tripRow))]
+      ? [h("h2", { class: "section-title" }, "My splits"), h("ul", { class: "list" }, trips.map(tripRow))]
       : h(
           "div",
           { class: "card empty" },
-          h("strong", {}, "No trips yet"),
-          "Create one, or open a trip link a friend shared with you.",
+          h("strong", {}, "No splits yet"),
+          "Create one for a trip, a dinner or a shared home, or open a link a friend shared with you.",
         ),
     importCard(),
     backupCard(),
-    h("button", { class: "btn btn-primary fab", type: "button", onclick: () => go({ view: "new" }) }, "+ New trip"),
+    h("button", { class: "btn btn-primary fab", type: "button", onclick: () => go({ view: "new" }) }, "+ New split"),
   );
 }
 
 function tripRow(trip) {
   const count = L.liveExpenses(trip).filter((e) => e.kind === "expense").length;
+  const category = categoryOf(trip.category);
   return h(
     "li",
     {},
     h(
       "button",
       { class: "row", type: "button", onclick: () => go({ view: "trip", id: trip.id, tab: "expenses" }) },
+      h("span", { class: "row-icon", role: "img", "aria-label": category.label }, category.emoji),
       h(
         "div",
         { class: "row-main" },
@@ -357,12 +384,12 @@ function importCard() {
   const input = h("input", {
     type: "text",
     id: "import-link",
-    placeholder: "Paste a trip link",
+    placeholder: "Paste a split link",
     autocomplete: "off",
     autocapitalize: "off",
     spellcheck: "false",
     enterkeyhint: "go",
-    "aria-label": "Trip link",
+    "aria-label": "Split link",
   });
   const error = h("p", { class: "error", role: "alert" });
   const form = h(
@@ -410,7 +437,7 @@ function backupCard() {
     "section",
     { class: "card" },
     h("h2", {}, "Backup"),
-    h("p", { class: "muted" }, "Save all your trips to a file, or restore them from one. Restoring merges with what's here."),
+    h("p", { class: "muted" }, "Save all your splits to a file, or restore them from one. Restoring merges with what's here."),
     h(
       "div",
       { class: "actions two" },
@@ -423,7 +450,7 @@ function backupCard() {
 
 async function exportBackup() {
   const trips = store.list();
-  if (!trips.length) return toast("No trips to back up yet.");
+  if (!trips.length) return toast("No splits to back up yet.");
   const name = `evens-backup-${new Date().toISOString().slice(0, 10)}.json`;
   const json = JSON.stringify(L.makeBackup(trips, Date.now()), null, 1);
   const blob = new Blob([json], { type: "application/json" });
@@ -459,14 +486,14 @@ async function importBackup(input) {
       const local = store.get(trip.id);
       if (!store.put(local ? L.validateTrip(L.mergeTrips(local, trip)) : trip)) return;
     }
-    toast(`Imported ${plural(trips.length, "trip")}.`);
+    toast(`Imported ${plural(trips.length, "split")}.`);
     render();
   } catch (err) {
     toast(messageOf(err), true);
   }
 }
 
-// ---------- new trip ----------
+// ---------- new split ----------
 
 function findDuplicate(names) {
   const seen = new Set();
@@ -497,12 +524,31 @@ function viewNewTrip() {
     type: "text",
     id: "trip-name",
     maxlength: L.LIMITS.tripName,
-    placeholder: "Lisbon 2026",
+    placeholder: categoryOf(prefs.category || L.DEFAULT_CATEGORY).example,
     autocomplete: "off",
     autocapitalize: "sentences",
     enterkeyhint: "next",
     "data-autofocus": true,
   });
+  const startCategory = categoryOf(prefs.category || L.DEFAULT_CATEGORY).key;
+  const categories = h(
+    "div",
+    {
+      class: "chips",
+      role: "radiogroup",
+      "aria-label": "Category",
+      onchange: () => (tripName.placeholder = categoryOf(chosenCategory()).example),
+    },
+    CATEGORIES.map((c) =>
+      h(
+        "label",
+        { class: "chip" },
+        h("input", { type: "radio", name: "category", value: c.key, checked: c.key === startCategory }),
+        h("span", {}, `${c.emoji} ${c.label}`),
+      ),
+    ),
+  );
+  const chosenCategory = () => categories.querySelector("input:checked")?.value || L.DEFAULT_CATEGORY;
   const currency = currencySelect(prefs.currency || "EUR", "trip-currency");
   const people = h("div", { class: "stack" }, nameInput("Your name"), nameInput("A friend's name"));
   const addPerson = () => {
@@ -517,14 +563,16 @@ function viewNewTrip() {
     error.textContent = "";
     const name = clean(tripName.value);
     const names = [...people.querySelectorAll("input")].map((i) => clean(i.value)).filter(Boolean);
-    if (!name) return (error.textContent = "Give the trip a name.");
+    if (!name) return (error.textContent = "Give it a name.");
     if (!names.length) return (error.textContent = "Add at least one person.");
     const dup = findDuplicate(names);
     if (dup) return (error.textContent = `"${dup}" is on the list twice.`);
     try {
-      const trip = L.createTrip({ name, currency: currency.value, memberNames: names }, Date.now());
+      const category = chosenCategory();
+      const trip = L.createTrip({ name, category, currency: currency.value, memberNames: names }, Date.now());
       if (!store.put(trip)) return;
       prefs.currency = currency.value;
+      prefs.category = category;
       savePrefs();
       swap({ view: "trip", id: trip.id, tab: "expenses" });
     } catch (err) {
@@ -533,12 +581,13 @@ function viewNewTrip() {
   };
 
   return frag(
-    topbar({ title: "New trip", onBack: back }),
+    topbar({ title: "New split", onBack: back }),
     enterMovesNext(
       h(
         "form",
         { onsubmit: submit, novalidate: true },
-        h("div", { class: "field" }, h("label", { for: "trip-name" }, "Trip name"), tripName),
+        h("div", { class: "field" }, h("span", { class: "label" }, "Category"), categories),
+        h("div", { class: "field" }, h("label", { for: "trip-name" }, "Name"), tripName),
         h("div", { class: "field" }, h("label", { for: "trip-currency" }, "Currency"), currency),
         h(
           "div",
@@ -548,13 +597,13 @@ function viewNewTrip() {
           h("button", { class: "btn btn-ghost", type: "button", onclick: addPerson }, "+ Add person"),
         ),
         error,
-        h("div", { class: "bottom-bar" }, h("button", { class: "btn btn-primary btn-block", type: "submit" }, "Create trip")),
+        h("div", { class: "bottom-bar" }, h("button", { class: "btn btn-primary btn-block", type: "submit" }, "Create split")),
       ),
     ),
   );
 }
 
-// ---------- trip ----------
+// ---------- split ----------
 
 let shareLink = null; // { id, url } once encoded
 let shareToken = null;
@@ -588,7 +637,7 @@ async function shareTrip(tripId) {
   }
   if (navigator.share) {
     try {
-      await navigator.share({ title: `${trip.name} on Evens`, text: `${trip.name}: our trip expenses on Evens`, url });
+      await navigator.share({ title: `${trip.name} on Evens`, text: `${trip.name}: our shared expenses on Evens`, url });
       return;
     } catch (err) {
       if (err.name === "AbortError") return;
@@ -605,7 +654,7 @@ async function shareTrip(tripId) {
 function viewTrip() {
   const trip = store.get(route.id);
   if (!trip) {
-    toast("That trip isn't on this device.", true);
+    toast("That split isn't on this device.", true);
     swap({ view: "home" });
     return null;
   }
@@ -742,6 +791,7 @@ function peopleTab(trip) {
   const error = h("p", { class: "error", role: "alert" });
 
   const tripName = h("input", { type: "text", id: "trip-name", value: trip.name, maxlength: L.LIMITS.tripName, autocomplete: "off" });
+  const category = categorySelect(trip.category, "trip-category");
   const currency = currencySelect(trip.currency, "trip-currency");
   const saveTrip = () => {
     error.textContent = "";
@@ -750,16 +800,16 @@ function peopleTab(trip) {
     const name = clean(tripName.value);
     if (!name) {
       tripName.value = current.name;
-      return (error.textContent = "The trip needs a name.");
+      return (error.textContent = "The split needs a name.");
     }
     const hasExpenses = L.liveExpenses(current).length > 0;
     if (hasExpenses && L.currencyDigits(currency.value) !== L.currencyDigits(current.currency)) {
       currency.value = current.currency;
       return (error.textContent = `${current.currency} and that currency use different decimals, so amounts would change. Pick another one.`);
     }
-    if (name === current.name && currency.value === current.currency) return;
+    if (name === current.name && category.value === current.category && currency.value === current.currency) return;
     try {
-      const next = L.updateTrip(current, { name, currency: currency.value }, Date.now());
+      const next = L.updateTrip(current, { name, category: category.value, currency: currency.value }, Date.now());
       if (!store.put(next)) return;
       prepareShareLink(next);
       app.querySelector(".topbar h1").textContent = next.name;
@@ -769,6 +819,7 @@ function peopleTab(trip) {
     }
   };
   tripName.addEventListener("change", saveTrip);
+  category.addEventListener("change", saveTrip);
   currency.addEventListener("change", saveTrip);
 
   const members = L.liveMembers(trip);
@@ -824,7 +875,7 @@ function peopleTab(trip) {
   const deleteTrip = () => {
     if (!window.confirm(`Delete "${trip.name}" from this device? People you shared it with keep their copy.`)) return;
     store.remove(trip.id);
-    toast("Trip deleted from this device.");
+    toast("Split deleted from this device.");
     back();
   };
 
@@ -836,14 +887,15 @@ function peopleTab(trip) {
     members.some((m) => L.memberInUse(trip, m.id))
       ? h("p", { class: "hint-line" }, "People who appear in expenses can't be removed.")
       : null,
-    h("h2", { class: "section-title" }, "Trip"),
+    h("h2", { class: "section-title" }, "Details"),
     h(
       "section",
       { class: "card" },
-      h("div", { class: "field" }, h("label", { for: "trip-name" }, "Trip name"), tripName),
+      h("div", { class: "field" }, h("label", { for: "trip-name" }, "Name"), tripName),
+      h("div", { class: "field" }, h("label", { for: "trip-category" }, "Category"), category),
       h("div", { class: "field" }, h("label", { for: "trip-currency" }, "Currency"), currency),
     ),
-    h("button", { class: "btn btn-danger btn-block", type: "button", onclick: deleteTrip }, "Delete trip from this device"),
+    h("button", { class: "btn btn-danger btn-block", type: "button", onclick: deleteTrip }, "Delete split from this device"),
   );
 }
 
@@ -857,7 +909,7 @@ function addPerson(tripId, input, error) {
   const trip = store.get(tripId);
   const name = clean(input.value);
   if (!trip || !name) return;
-  if (otherNameTaken(trip, name)) return (error.textContent = `"${name}" is already on this trip.`);
+  if (otherNameTaken(trip, name)) return (error.textContent = `"${name}" is already in this split.`);
   try {
     if (!store.put(L.addMember(trip, name, Date.now()))) return;
     render();
@@ -875,7 +927,7 @@ function renamePerson(tripId, memberId, input, error) {
   const name = clean(input.value);
   if (!name || otherNameTaken(trip, name, memberId)) {
     input.value = member.name;
-    error.textContent = name ? `"${name}" is already on this trip.` : "A name can't be empty.";
+    error.textContent = name ? `"${name}" is already in this split.` : "A name can't be empty.";
     return;
   }
   if (name === member.name) return;
@@ -1088,8 +1140,8 @@ async function openHashLink() {
   swap({ view: "incoming" });
 }
 
-// Leaves the shared-trip screen. A link that came in the address bar loses its hash here, so
-// a reload doesn't offer the same trip again.
+// Leaves the shared-split screen. A link that came in the address bar loses its hash here, so
+// a reload doesn't offer the same split again.
 function finishIncoming(tripId) {
   const fromHash = incoming?.fromHash;
   incoming = null;
@@ -1110,13 +1162,13 @@ function viewIncoming() {
   }
   if (incoming.error) {
     return frag(
-      topbar({ title: "Shared trip", onBack: () => finishIncoming() }),
+      topbar({ title: "Shared split", onBack: () => finishIncoming() }),
       h(
         "section",
         { class: "card" },
         h("h2", {}, "This link can't be opened"),
         h("p", {}, incoming.error),
-        h("div", { class: "actions" }, h("button", { class: "btn btn-primary btn-block", type: "button", onclick: () => finishIncoming() }, "Go to my trips")),
+        h("div", { class: "actions" }, h("button", { class: "btn btn-primary btn-block", type: "button", onclick: () => finishIncoming() }, "Go to my splits")),
       ),
     );
   }
@@ -1134,23 +1186,24 @@ function viewIncoming() {
   }
   const upToDate = Boolean(local) && !mergeError && L.sameTrip(merged, local);
   const count = L.liveExpenses(shared).filter((e) => e.kind === "expense").length;
+  const category = categoryOf(shared.category);
 
   const save = () => {
     if (!upToDate) {
       if (!store.put(merged)) return;
-      toast(local ? "Merged with your copy" : "Saved to your trips");
+      toast(local ? "Merged with your copy" : "Saved to your splits");
     }
     finishIncoming(shared.id);
   };
 
   return frag(
-    topbar({ title: "Shared trip", onBack: () => finishIncoming() }),
+    topbar({ title: "Shared split", onBack: () => finishIncoming() }),
     h(
       "section",
       { class: "card" },
-      h("p", { class: "muted" }, "Someone shared this trip with you"),
+      h("p", { class: "muted" }, "Someone shared this split with you"),
       h("h2", { class: "trip-title" }, shared.name),
-      h("p", {}, namesSummary(L.liveMembers(shared))),
+      h("p", {}, `${category.emoji} ${category.label} · ${namesSummary(L.liveMembers(shared))}`),
       h("p", { class: "muted" }, `${plural(count, "expense")} · ${L.formatMoney(L.tripTotal(shared), shared.currency)} in total`),
     ),
     local
@@ -1161,8 +1214,8 @@ function viewIncoming() {
             "p",
             {},
             upToDate
-              ? "You already have this trip, and your copy is up to date."
-              : "You already have this trip. Saving merges both copies: nothing is lost, and the newest edit of each expense wins.",
+              ? "You already have this split, and your copy is up to date."
+              : "You already have this split. Saving merges both copies: nothing is lost, and the newest edit of each expense wins.",
           ),
         )
       : null,
@@ -1170,14 +1223,14 @@ function viewIncoming() {
     h(
       "div",
       { class: "actions" },
-      h("button", { class: "btn btn-primary btn-block", type: "button", disabled: Boolean(mergeError), onclick: save }, upToDate ? "Open trip" : "Save to my trips"),
+      h("button", { class: "btn btn-primary btn-block", type: "button", disabled: Boolean(mergeError), onclick: save }, upToDate ? "Open split" : "Save to my splits"),
       h("button", { class: "btn btn-block", type: "button", onclick: () => finishIncoming() }, "Not now"),
     ),
     isIOS && !isStandalone()
       ? h(
           "p",
           { class: "hint-line" },
-          "Using Evens from your Home Screen? It keeps its own trips: copy this link and paste it into Open a shared link there.",
+          "Using Evens from your Home Screen? It keeps its own splits: copy this link and paste it into Open a shared link there.",
         )
       : null,
   );
@@ -1193,13 +1246,13 @@ function viewAbout() {
       "section",
       { class: "card prose" },
       h("h2", {}, "Privacy"),
-      h("p", {}, "Evens has no server, no accounts and no analytics. Your trips are stored only on this device, in this browser."),
+      h("p", {}, "Evens has no server, no accounts and no analytics. Your splits are stored only on this device, in this browser."),
       h(
         "p",
         {},
-        "When you share a trip, the whole trip travels inside the link, after the # sign. Browsers never send that part of a link to the web server, so GitHub, which hosts the app, never sees your trips.",
+        "When you share a split, all of it travels inside the link, after the # sign. Browsers never send that part of a link to the web server, so GitHub, which hosts the app, never sees your splits.",
       ),
-      h("p", {}, h("strong", {}, "Anyone who has a trip link can read that trip."), " Share it only with the people on the trip."),
+      h("p", {}, h("strong", {}, "Anyone who has a split link can read that split."), " Share it only with the people in it."),
       h(
         "p",
         {},

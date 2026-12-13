@@ -78,6 +78,14 @@ test("trip name and currency: newest change wins", () => {
   assert.equal(merged.currency, "USD");
 });
 
+test("category: newest change wins, together with the name", () => {
+  const start = base();
+  const a = L.updateTrip(start, { category: "home" }, T0 + 50 * MIN);
+  const b = L.updateTrip(start, { name: "Dinner club", category: "restaurant" }, T0 + 60 * MIN);
+  assert.equal(assertMergeLaws(a, b).category, "restaurant");
+  assert.equal(assertMergeLaws(start, a).category, "home");
+});
+
 test("merge is associative across three phones", () => {
   const start = base();
   const a = addExpense(start, { amount: 100, payer: 0, at: T0 + 2 * MIN, desc: "A" });

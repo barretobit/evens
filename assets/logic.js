@@ -2,8 +2,13 @@
 //
 // Money is always an integer in the currency's minor unit (cents for EUR, yen for JPY).
 // Records carry updatedAt (ms); deletes are tombstones, so two copies of a trip can be merged.
+//
+// The app calls a trip a "split": a named group of people and expenses with a category (trip,
+// restaurant, home...). The code, storage keys and backup files keep the older word "trip".
 
-export const FORMAT_VERSION = 1;
+// Version 2 added the category ("k"). Links of version 1 still open, as category "trip".
+export const FORMAT_VERSION = 2;
+export const DEFAULT_CATEGORY = "trip";
 
 export const LIMITS = Object.freeze({
   tripName: 60,
@@ -22,6 +27,9 @@ const TIME_MIN = Date.UTC(2020, 0, 1);
 const TIME_MAX = Date.UTC(2100, 0, 1);
 const ID_RE = /^[A-Za-z0-9_-]{6,16}$/;
 const CURRENCY_RE = /^[A-Z]{3}$/;
+// Category keys the app knows are listed in app.js. Any short lowercase key is accepted, so a
+// split from a newer version with more categories still opens (shown as "Other").
+const CATEGORY_RE = /^[a-z]{1,16}$/;
 // Control characters, line/paragraph separators and bidi overrides are never valid in names.
 const BAD_TEXT_RE = /[\u0000-\u001F\u007F-\u009F\u2028\u2029\u202A-\u202E\u2066-\u2069]/;
 
@@ -241,10 +249,11 @@ export function canonicalize(trip) {
   return t;
 }
 
-export function createTrip({ name, currency, memberNames }, now) {
+export function createTrip({ name, currency, memberNames, category = DEFAULT_CATEGORY }, now) {
   const trip = {
     id: newId(10),
     name,
+    category,
     currency,
     createdAt: now,
     updatedAt: now,
@@ -259,9 +268,10 @@ export function createTrip({ name, currency, memberNames }, now) {
   return validateTrip(trip);
 }
 
-export function updateTrip(trip, { name, currency }, now) {
+export function updateTrip(trip, { name, category, currency }, now) {
   const t = structuredClone(trip);
   if (name !== undefined) t.name = name;
+  if (category !== undefined) t.category = category;
   if (currency !== undefined) t.currency = currency;
   t.updatedAt = bump(trip.updatedAt, now);
   return validateTrip(t);
@@ -364,14 +374,13 @@ function mergeById(xs, ys) {
 // Deterministic, commutative and idempotent: merge(a, b) equals merge(b, a), and merging a
 // copy that is already included changes nothing.
 export function mergeTrips(a, b) {
-  if (a.id !== b.id) throw new Error("Can't merge two different trips.");
-  const meta = newer(
-    { name: a.name, currency: a.currency, updatedAt: a.updatedAt },
-    { name: b.name, currency: b.currency, updatedAt: b.updatedAt },
-  );
+  if (a.id !== b.id) throw new Error("Can't merge two different splits.");
+  const metaOf = (t) => ({ name: t.name, category: t.category, currency: t.currency, updatedAt: t.updatedAt });
+  const meta = newer(metaOf(a), metaOf(b));
   return canonicalize({
     id: a.id,
     name: meta.name,
+    category: meta.category,
     currency: meta.currency,
     createdAt: Math.min(a.createdAt, b.createdAt),
     updatedAt: meta.updatedAt,
@@ -404,7 +413,7 @@ function checkId(id, what) {
 }
 
 function checkTime(t) {
-  if (!isInt(t) || t < TIME_MIN || t > TIME_MAX) fail("Invalid date in trip.");
+  if (!isInt(t) || t < TIME_MIN || t > TIME_MAX) fail("Invalid date in split.");
 }
 
 function checkText(s, max, label, allowEmpty = false) {
@@ -415,11 +424,15 @@ function checkText(s, max, label, allowEmpty = false) {
 }
 
 // Strict check of a full trip. Returns a canonical copy, or throws ValidationError.
+// A trip saved before categories existed gets the default category in the copy.
 export function validateTrip(trip) {
-  if (!isPlainObject(trip)) fail("Not a trip.");
-  checkKeys(trip, ["id", "name", "currency", "createdAt", "updatedAt", "members", "expenses"], [], "trip");
-  checkId(trip.id, "trip");
-  checkText(trip.name, LIMITS.tripName, "Trip name");
+  if (!isPlainObject(trip)) fail("Not a split.");
+  checkKeys(trip, ["id", "name", "currency", "createdAt", "updatedAt", "members", "expenses"], ["category"], "split");
+  checkId(trip.id, "split");
+  checkText(trip.name, LIMITS.tripName, "Split name");
+  if (Object.hasOwn(trip, "category") && (typeof trip.category !== "string" || !CATEGORY_RE.test(trip.category))) {
+    fail("Invalid category.");
+  }
   if (typeof trip.currency !== "string" || !CURRENCY_RE.test(trip.currency)) {
     fail("Currency must be a 3-letter code like EUR.");
   }
@@ -427,7 +440,7 @@ export function validateTrip(trip) {
   checkTime(trip.updatedAt);
 
   if (!Array.isArray(trip.members)) fail("Invalid people list.");
-  if (trip.members.length > LIMITS.members) fail(`A trip can have at most ${LIMITS.members} people.`);
+  if (trip.members.length > LIMITS.members) fail(`A split can have at most ${LIMITS.members} people.`);
   const memberIds = new Set();
   for (const m of trip.members) {
     if (!isPlainObject(m)) fail("Invalid person.");
@@ -442,7 +455,7 @@ export function validateTrip(trip) {
   }
 
   if (!Array.isArray(trip.expenses)) fail("Invalid expense list.");
-  if (trip.expenses.length > LIMITS.expenses) fail(`A trip can have at most ${LIMITS.expenses} expenses.`);
+  if (trip.expenses.length > LIMITS.expenses) fail(`A split can have at most ${LIMITS.expenses} expenses.`);
   const expenseIds = new Set();
   for (const e of trip.expenses) {
     if (!isPlainObject(e)) fail("Invalid expense.");
@@ -474,16 +487,19 @@ export function validateTrip(trip) {
     checkTime(e.createdAt);
     checkTime(e.updatedAt);
   }
-  return canonicalize(trip);
+  const copy = canonicalize(trip);
+  if (!Object.hasOwn(copy, "category")) copy.category = DEFAULT_CATEGORY;
+  return copy;
 }
 
 // ---------- compact link format ----------
 //
-// {"i":tripId,"n":name,"c":currency,"t":createdAt,"u":updatedAt-t,
+// {"i":tripId,"n":name,"k":category,"c":currency,"t":createdAt,"u":updatedAt-t,
 //  "m":[[id,name,createdAt-t,updatedAt-createdAt,(1=removed)],...],          member order
 //  "e":[[id,desc,amount,payerIndex,splitMask,createdAt-previous,updatedAt-createdAt,(1=payment)],...],
 //  "x":[[id,updatedAt-t],...]}                                               deleted expenses
 // Live expenses are sorted by creation, and each stores the time since the previous one.
+// "k" is new in version 2; a link without it is category "trip".
 
 export function toCompact(trip) {
   const t = trip.createdAt;
@@ -503,6 +519,7 @@ export function toCompact(trip) {
   const compact = {
     i: trip.id,
     n: trip.name,
+    k: trip.category ?? DEFAULT_CATEGORY,
     c: trip.currency,
     t,
     u: trip.updatedAt - t,
@@ -522,16 +539,16 @@ export function toCompact(trip) {
 }
 
 export function fromCompact(c) {
-  if (!isPlainObject(c)) fail("This link doesn't hold a trip.");
-  checkKeys(c, ["i", "n", "c", "t", "u", "m", "e"], ["x"], "trip");
-  if (!isInt(c.t) || !isInt(c.u)) fail("Invalid date in trip.");
+  if (!isPlainObject(c)) fail("This link doesn't hold a split.");
+  checkKeys(c, ["i", "n", "c", "t", "u", "m", "e"], ["k", "x"], "split");
+  if (!isInt(c.t) || !isInt(c.u)) fail("Invalid date in split.");
   if (!Array.isArray(c.m)) fail("Invalid people list.");
-  if (c.m.length > LIMITS.members) fail(`A trip can have at most ${LIMITS.members} people.`);
+  if (c.m.length > LIMITS.members) fail(`A split can have at most ${LIMITS.members} people.`);
   if (!Array.isArray(c.e)) fail("Invalid expense list.");
   const tombstones = c.x === undefined ? [] : c.x;
   if (!Array.isArray(tombstones)) fail("Invalid expense list.");
   if (c.e.length + tombstones.length > LIMITS.expenses) {
-    fail(`A trip can have at most ${LIMITS.expenses} expenses.`);
+    fail(`A split can have at most ${LIMITS.expenses} expenses.`);
   }
 
   const members = c.m.map((row) => {
@@ -539,7 +556,7 @@ export function fromCompact(c) {
       fail("Invalid person.");
     }
     const [id, name, dc, du] = row;
-    if (!isInt(dc) || !isInt(du)) fail("Invalid date in trip.");
+    if (!isInt(dc) || !isInt(du)) fail("Invalid date in split.");
     const m = { id, name, createdAt: c.t + dc, updatedAt: c.t + dc + du };
     if (row.length === 5) m.deleted = true;
     return m;
@@ -555,7 +572,7 @@ export function fromCompact(c) {
       fail("Expense refers to an unknown person.");
     }
     if (!isInt(mask) || mask < 1 || mask >= 2 ** members.length) fail("Invalid split.");
-    if (!isInt(dc) || !isInt(du)) fail("Invalid date in trip.");
+    if (!isInt(dc) || !isInt(du)) fail("Invalid date in split.");
     const split = [];
     for (let i = 0; i < members.length; i++) {
       if (Math.floor(mask / 2 ** i) % 2 === 1) split.push(members[i].id);
@@ -579,7 +596,7 @@ export function fromCompact(c) {
     expenses.push({ id: row[0], deleted: true, updatedAt: c.t + row[1] });
   }
 
-  return validateTrip({
+  const trip = {
     id: c.i,
     name: c.n,
     currency: c.c,
@@ -587,10 +604,12 @@ export function fromCompact(c) {
     updatedAt: c.t + c.u,
     members,
     expenses,
-  });
+  };
+  if (c.k !== undefined) trip.category = c.k;
+  return validateTrip(trip);
 }
 
-// ---------- link encoding: "1." + base64url(deflate-raw(compact JSON)) ----------
+// ---------- link encoding: "2." + base64url(deflate-raw(compact JSON)) ----------
 
 function toBase64Url(bytes) {
   let bin = "";
@@ -656,13 +675,13 @@ export async function encodeTrip(trip) {
   return `${FORMAT_VERSION}.${toBase64Url(bytes)}`;
 }
 
-// Finds the payload in a full link, in a message that contains one, or in a bare "1.xxxx".
+// Finds the payload in a full link, in a message that contains one, or in a bare "2.xxxx".
 export function extractPayload(text) {
-  if (typeof text !== "string" || !text.trim()) fail("Paste a trip link first.");
+  if (typeof text !== "string" || !text.trim()) fail("Paste a split link first.");
   if (text.length > LIMITS.linkChars) fail("This link is too long.");
   const s = text.trim();
   const m = /#(\d{1,4})\.([A-Za-z0-9_-]+)/.exec(s) || /^(\d{1,4})\.([A-Za-z0-9_-]+)$/.exec(s);
-  if (!m) fail("That doesn't look like an Evens trip link.");
+  if (!m) fail("That doesn't look like an Evens link.");
   return { version: Number(m[1]), data: m[2] };
 }
 
@@ -676,7 +695,7 @@ export async function decodeTrip(text) {
   if (version > FORMAT_VERSION) {
     fail("This link was made by a newer version of Evens. Reload the app to update it.");
   }
-  if (version !== FORMAT_VERSION) fail("This link format is not supported.");
+  if (version < 1) fail("This link format is not supported.");
   const raw = await inflateCapped(fromBase64Url(data), LIMITS.inflatedBytes);
   let compact;
   try {
@@ -688,9 +707,12 @@ export async function decodeTrip(text) {
 }
 
 // ---------- backup file ----------
+// Format 2 added the category. Format 1 files still import.
+
+const BACKUP_FORMAT = 2;
 
 export function makeBackup(trips, now) {
-  return { app: "evens", format: 1, exportedAt: now, trips };
+  return { app: "evens", format: BACKUP_FORMAT, exportedAt: now, trips };
 }
 
 export function parseBackup(text) {
@@ -702,14 +724,15 @@ export function parseBackup(text) {
     fail("This is not a valid backup file.");
   }
   if (!isPlainObject(data) || data.app !== "evens") fail("This is not an Evens backup file.");
-  if (data.format !== 1) fail("This backup was made by a newer version of Evens.");
-  if (!Array.isArray(data.trips)) fail("This backup file has no trips.");
-  if (data.trips.length > LIMITS.backupTrips) fail("This backup file has too many trips.");
+  if (!isInt(data.format) || data.format < 1) fail("This is not a valid backup file.");
+  if (data.format > BACKUP_FORMAT) fail("This backup was made by a newer version of Evens.");
+  if (!Array.isArray(data.trips)) fail("This backup file has no splits.");
+  if (data.trips.length > LIMITS.backupTrips) fail("This backup file has too many splits.");
   return data.trips.map((trip, i) => {
     try {
       return validateTrip(trip);
     } catch (err) {
-      if (err instanceof ValidationError) fail(`Trip ${i + 1}: ${err.message}`);
+      if (err instanceof ValidationError) fail(`Split ${i + 1}: ${err.message}`);
       throw err;
     }
   });

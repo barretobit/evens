@@ -2,7 +2,7 @@
   "id": "./",
   "name": "Evens",
   "short_name": "Evens",
-  "description": "Split trip expenses with friends. No logins, no accounts. Your data stays on your phone.",
+  "description": "Split expenses with friends: trips, dinners, a shared home. No logins, no accounts. Your data stays on your phone.",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",

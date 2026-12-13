@@ -6,7 +6,7 @@ import { T0, MIN, addExpense, makeTrip, memberIds, realisticTrip } from "./helpe
 const BASE = "https://barretobit.github.io/evens/";
 
 // Builds a link from any JSON value, valid or not, to feed the validator.
-async function rawLink(value, { version = 1 } = {}) {
+async function rawLink(value, { version = L.FORMAT_VERSION } = {}) {
   const bytes = new TextEncoder().encode(typeof value === "string" ? value : JSON.stringify(value));
   const stream = new Blob([bytes]).stream().pipeThrough(new CompressionStream("deflate-raw"));
   const out = new Uint8Array(await new Response(stream).arrayBuffer());
@@ -33,7 +33,7 @@ function richTrip() {
 test("encode/decode round trip keeps every field", async () => {
   const trip = richTrip();
   const payload = await L.encodeTrip(trip);
-  assert.match(payload, /^1\.[A-Za-z0-9_-]+$/);
+  assert.match(payload, /^2\.[A-Za-z0-9_-]+$/);
   const decoded = await L.decodeTrip(`${BASE}#${payload}`);
   assert.deepEqual(decoded, L.canonicalize(trip));
   assert.deepEqual(L.computeBalances(decoded), L.computeBalances(trip));
@@ -85,6 +85,11 @@ test("validator rejects malformed payloads", async () => {
     "short trip id": { ...clone(), i: "abc" },
     "float time": { ...clone(), t: T0 + 0.5 },
     "time far in future": { ...clone(), t: Date.UTC(2200, 0, 1) },
+    "uppercase category": { ...clone(), k: "Trip" },
+    "category not text": { ...clone(), k: 5 },
+    "category too long": { ...clone(), k: "a".repeat(17) },
+    "empty category": { ...clone(), k: "" },
+    "category with symbols": { ...clone(), k: "<b>" },
   };
   const mutate = (fn) => {
     const c = clone();
@@ -137,7 +142,7 @@ test("validator rejects oversized, damaged and future links", async () => {
   await assert.rejects(L.decodeTrip(`${BASE}#${payload.slice(0, 40)}`), L.ValidationError);
   await assert.rejects(L.decodeTrip(`${BASE}#1.@@@`), /doesn't look like/);
   await assert.rejects(L.decodeTrip(`${BASE}#1.A`), L.ValidationError);
-  await assert.rejects(L.decodeTrip(`${BASE}#${payload.replace(/^1/, "2")}`), /newer version/);
+  await assert.rejects(L.decodeTrip(`${BASE}#${payload.replace(/^2/, "3")}`), /newer version/);
   await assert.rejects(L.decodeTrip(`${BASE}#1.${"A".repeat(100_001)}`), /too long/);
   await assert.rejects(L.decodeTrip(""), L.ValidationError);
   await assert.rejects(L.decodeTrip("https://example.com/"), /doesn't look like/);
@@ -151,5 +156,26 @@ test("backup export and import", () => {
   assert.throws(() => L.parseBackup(JSON.stringify({ app: "other", format: 1, trips: [] })), /not an Evens/);
   const bad = JSON.parse(text);
   bad.trips[1].expenses[0].amount = -1;
-  assert.throws(() => L.parseBackup(JSON.stringify(bad)), /Trip 2: Amount/);
+  assert.throws(() => L.parseBackup(JSON.stringify(bad)), /Split 2: Amount/);
+  assert.throws(() => L.parseBackup(JSON.stringify({ app: "evens", format: 3, trips: [] })), /newer version/);
+});
+
+test("category travels in the link; older links, data and backups open as trips", async () => {
+  const dinner = L.createTrip({ name: "Friday dinner", category: "restaurant", currency: "EUR", memberNames: ["Ana", "Bo"] }, T0);
+  assert.equal((await L.decodeTrip(await L.encodeTrip(dinner))).category, "restaurant");
+
+  // Version 1 links have no "k".
+  const v1 = L.toCompact(makeTrip());
+  delete v1.k;
+  assert.equal((await L.decodeTrip(await rawLink(v1, { version: 1 }))).category, "trip");
+
+  // Saved on a phone before categories existed.
+  const stored = structuredClone(makeTrip());
+  delete stored.category;
+  assert.equal(L.validateTrip(stored).category, "trip");
+  const backup = JSON.stringify({ app: "evens", format: 1, exportedAt: T0, trips: [stored] });
+  assert.equal(L.parseBackup(backup)[0].category, "trip");
+
+  // A category from a newer version is kept as it is.
+  assert.equal(L.validateTrip({ ...stored, category: "work" }).category, "work");
 });
