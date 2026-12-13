@@ -1,41 +1,25 @@
 :root {
-  color-scheme: light dark;
-  --bg: #f3f6f4;
-  --surface: #ffffff;
-  --surface-2: #e6ece9;
-  --text: #16201c;
-  --muted: #5b6761;
-  --border: #d7dfdb;
-  --accent: #0f7b61;
-  --accent-ink: #ffffff;
-  --accent-soft: #d9eee6;
-  --pos: #0f7b61;
-  --neg: #b3261e;
-  --danger: #b3261e;
-  --shadow: 0 1px 2px rgb(0 0 0 / 5%), 0 4px 16px rgb(0 0 0 / 5%);
+  /* Dark only. --bg must match theme_color and background_color in manifest.json, which
+     Android uses for the system navigation bar of the installed app. */
+  color-scheme: dark;
+  --bg: #080b0a;
+  --surface: #121715;
+  --surface-2: #1a211e;
+  --text: #e6ece9;
+  --muted: #8f9b95;
+  --border: #222a26;
+  --accent: #43d1a2;
+  --accent-ink: #052419;
+  --accent-soft: #133227;
+  --pos: #43d1a2;
+  --neg: #ff8a80;
+  --danger: #ff8a80;
+  --shadow: none;
   --radius: 16px;
   --safe-top: env(safe-area-inset-top, 0px);
   --safe-right: env(safe-area-inset-right, 0px);
   --safe-bottom: env(safe-area-inset-bottom, 0px);
   --safe-left: env(safe-area-inset-left, 0px);
-}
-
-@media (prefers-color-scheme: dark) {
-  :root {
-    --bg: #101413;
-    --surface: #1a201d;
-    --surface-2: #232b27;
-    --text: #e6ece9;
-    --muted: #98a49e;
-    --border: #2c3531;
-    --accent: #43d1a2;
-    --accent-ink: #052419;
-    --accent-soft: #183d31;
-    --pos: #43d1a2;
-    --neg: #ff8a80;
-    --danger: #ff8a80;
-    --shadow: none;
-  }
 }
 
 * {
@@ -638,7 +622,7 @@ select:focus {
 
 .toast.error {
   background: var(--danger);
-  color: #fff;
+  color: var(--bg);
 }
 
 .prose p {

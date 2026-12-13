@@ -10,8 +10,8 @@ const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
 
 const GREEN = [15, 123, 97]; // #0f7b61, the app's accent
 const WHITE = [255, 255, 255];
-const PAPER = [243, 246, 244]; // #f3f6f4, the app's light background
-const INK = [13, 59, 46]; // #0d3b2e
+const PAPER = [8, 11, 10]; // #080b0a, the app's background
+const INK = [230, 236, 233]; // #e6ece9, the app's text color
 
 // ---------- PNG ----------
 

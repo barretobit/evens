@@ -13,7 +13,7 @@ Free alternative to Splitwise and Tricount: no logins, no accounts, no collectin
 - Share a split as a link (WhatsApp, Telegram, anything). Opening the link shows the split and offers to save it. If you already have that split, the two copies are merged.
 - Paste a link into the app to import it.
 - Backup: export all splits to a JSON file and import them again.
-- Works offline, installs on Android and iPhone, light and dark themes.
+- Works offline, installs on Android and iPhone. Dark theme.
 
 ## How it works
 

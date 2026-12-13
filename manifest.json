@@ -7,8 +7,8 @@
   "scope": "./",
   "display": "standalone",
   "orientation": "portrait",
-  "background_color": "#101413",
-  "theme_color": "#101413",
+  "background_color": "#080b0a",
+  "theme_color": "#080b0a",
   "categories": ["finance", "travel", "utilities"],
   "icons": [
     { "src": "assets/icons/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
