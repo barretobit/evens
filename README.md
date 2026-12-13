@@ -1,95 +1,127 @@
-# Evens
+# ⚖️ EVENS
 
-Free alternative to Splitwise and Tricount: no logins, no accounts, no collecting your private data, no shenanigans. I built it for myself, then found a way to share it with everyone.
+**Expense Splitter**: Share costs with friends on trips, dinners or a shared home, and settle up with the fewest payments possible, in a clean dark UI. 🌙
 
-**Live app:** https://barretobit.github.io/evens
+[![Open WebApp](https://img.shields.io/badge/Open_WebApp-Evens-brightgreen.svg)](https://barretobit.github.io/evens/)
 
-## Features
+[![License](https://img.shields.io/badge/License-MIT-yellow.svg)](https://opensource.org/licenses/MIT)
+[![HTML5](https://img.shields.io/badge/HTML-5-orange.svg)](https://developer.mozilla.org/en-US/docs/Web/HTML)
+[![JavaScript](https://img.shields.io/badge/JavaScript-ES2020+-yellow.svg)](https://developer.mozilla.org/en-US/docs/Web/JavaScript)
+[![PWA](https://img.shields.io/badge/PWA-Installable-blueviolet.svg)](https://developer.mozilla.org/en-US/docs/Web/Progressive_web_apps)
 
-- Splits: a name, a category (trip, vacation, restaurant, home, couple, event or other), one currency and a list of people.
-- Expenses: amount, description, who paid, and who shares it (everyone by default). Equal split, edit and delete.
-- Balances: who gets money back and who owes.
-- Settle up: the shortest list of payments that evens everyone out (at most one fewer than the number of people). "Mark as paid" records each payment.
-- Share a split as a link (WhatsApp, Telegram, anything). Opening the link shows the split and offers to save it. If you already have that split, the two copies are merged.
-- Paste a link into the app to import it.
-- Backup: export all splits to a JSON file and import them again.
-- Works offline, installs on Android and iPhone. Dark theme.
+Free alternative to Splitwise and Tricount: **no logins, no accounts, no collecting your private data, no shenanigans**. I built it for myself, then found a way to share it with everyone.
 
-## How it works
+Evens runs **entirely on your phone**. No app store, no sign up, no server: open the link, add it to your Home Screen, and it works **offline** on **Android and iPhone**.
 
-There is no server and no database. Each split is stored on your device (in the browser's `localStorage`). The code and the storage keys call a split a "trip", its original name.
+## ✨ Features
 
-When you share a split, all of it is packed into the link:
+### 🗂️ Splits
 
-```
-https://barretobit.github.io/evens/#2.<payload>
-```
+- Create a **split** for anything you share: a name, one currency and the people in it
+- Pick a category so you can tell them apart at a glance:
+  🧳 Trip · 🌴 Vacation · 🍴 Restaurant · 🏠 Home · 💑 Couple · 🎉 Event · 🧾 Other
+- Rename it, change its category or currency, and add people anytime ✏️
 
-`2` is the format version (version 2 added the category; links of version 1 still open, as trips). The payload is compact JSON, compressed with deflate and written in base64url. A split with 4 people and 50 expenses makes a link of about 1,700 characters.
+### 🧾 Expenses
 
-Everything after `#` stays in the browser: it is never sent to the web server, so GitHub, which hosts the app, never sees your splits.
+- Add an expense in seconds: **amount**, **what it was**, **who paid** and **who shares it** (everyone by default)
+- Split **equally**, to the cent: the totals always add up 🎯
+- Edit or delete anything later
 
-Two people can edit the same split on their own phones and share it back and forth. Every expense and person carries the time of its last change, and deletes are remembered, so merging two copies keeps everything and the newest edit of each item wins. Merging gives the same result on every phone, in any order.
+### 💰 Balances & Settle Up
 
-Money is stored as whole cents (or the currency's smallest unit), never as fractions. When an amount doesn't divide evenly, the leftover cents go to the first people in the split's list, so shares always add up to the total.
+- See at a glance **who gets money back** and **who owes** 📊
+- **Settle up** shows the **shortest list of payments** that evens everyone out 🤝
+- Tap **Mark as paid** as each payment happens
 
-## Privacy
+### 🔗 Share With Friends
 
-- No accounts, no logins, no analytics, no cookies, no third-party scripts, fonts or CDNs.
-- Your splits stay on your device and travel only inside links you choose to share.
-- **Anyone who has a split link can read that split.** Share it only with the people in it.
-- Shared links are treated as untrusted: they are validated strictly before anything is shown or saved.
-- On iPhone, Safari may delete data of websites you haven't opened for 7 days. Installing the app to the Home Screen avoids that. Export a backup now and then.
+- Send a split as a **link** over WhatsApp, Telegram, email or anything else 📲
+- Your friends open it, see the split and **save it** to their own phone
+- Everyone can keep adding expenses and send the link back: Evens **merges the copies** and keeps every change, the newest edit wins 🔄
+- Got a link some other way? **Paste it** into the app to open it
 
-## Install
+### 📦 Backup
 
-**Android (Chrome):** open the app and tap **Install** at the top, or use the browser menu, then **Install app** / **Add to Home screen**.
+- **Export** all your splits to one file, and **import** them again on any phone 💾
 
-**iPhone (Safari):** open the app, tap the **Share** button, then **Add to Home Screen**.
+---
 
-On iPhone, links you tap in a chat open in Safari, not in the installed app, and the two keep separate data. To bring a shared split into the installed app, copy the link and paste it into **Open a shared link** on the app's home screen.
+## 🔒 PRIVACY: Your Splits Never Leave Your Phone
 
-## Development
+- ✅ **No accounts, no logins, no tracking, no analytics, no cookies**
+- ✅ Your splits are stored **only on your device**, never on a server
+- ✅ A shared link carries the split **inside the link itself**: GitHub, which hosts the app, never sees it
+- ✅ No ads, no third-party scripts, fonts or trackers
+- ✅ Every shared link is **checked carefully** before anything is shown or saved
 
-Plain HTML, CSS and JavaScript modules. No framework, no dependencies, no build step.
+> ⚠️ **Anyone who has a split link can read that split.** Share it only with the people in it.
 
-```
-index.html          app shell, Content-Security-Policy, link-preview tags
-manifest.json       PWA manifest
-sw.js               service worker: network first, cache fallback, works offline
-assets/app.js       user interface
-assets/logic.js     pure logic: money, splitting, balances, settle up, merge, link format, validation
-assets/style.css    styles
-assets/icons/       app icons
-assets/og.png       link-preview image
-tools/make-icons.mjs  generates the icons and og.png (node tools/make-icons.mjs)
-tests/              tests for assets/logic.js
-```
+Delete the app (or clear your browser data) and your splits are gone for good. **What's yours stays yours.** 🔐
 
-Run locally with any static server, for example:
+---
 
-```
-python -m http.server 8080
-```
+## 🚀 Getting Started
 
-Then open http://localhost:8080/.
+### Just use it
 
-### Tests
-
-Needs Node.js 22 or later. From the repository root:
+The app is hosted on GitHub Pages, nothing to download:
 
 ```
-node --test
+https://barretobit.github.io/evens/
 ```
 
-This runs every `tests/*.test.mjs` file: rounding, balances, settle-up, link round trip and size, merging, and the validator.
+Open the link, create your first split, and you're in.
 
-## Deploy
+### 📲 Install it on your phone
 
-The app is served by GitHub Pages from the `main` branch, root folder. Pushing to `main` deploys it.
+- **Android (Chrome):** open the app and tap **Install** at the top, or open the browser menu and tap **Install app** / **Add to Home screen**
+- **iPhone (Safari):** open the app, tap **Share**, then **Add to Home Screen**
 
-When you change the list of files the service worker caches, bump `CACHE` in `sw.js` (for example `evens-v2`), so old caches are cleared.
+> 🍏 **iPhone tips:**
+>
+> - Links tapped in a chat open in Safari, not in the installed app, and the two keep separate data. To bring a split into the installed app, copy the link and paste it into **Open a shared link** on the app's home screen.
+> - Safari may delete data of websites you haven't opened for 7 days. Installing the app to the Home Screen avoids that. Export a backup now and then.
 
-## License
+---
 
-[MIT](LICENSE)
+## 🧰 Tech Stack
+
+| Layer       | Technology                                                 |
+| ----------- | ---------------------------------------------------------- |
+| 🏠 Hosting  | GitHub Pages (static, free, HTTPS)                         |
+| 🎨 Frontend | HTML5 · CSS3 · Vanilla JavaScript (no framework, no build) |
+| 📂 Storage  | Your device only (browser storage)                         |
+| 🔗 Sharing  | The whole split, compressed into the link                  |
+| 📴 Offline  | Service worker, installable as an app (PWA)                |
+| 🧪 Tests    | Node.js 22+ built-in test runner                           |
+
+---
+
+## 📁 Repository Layout
+
+```
+evens/
+├── index.html            # the app page
+├── manifest.json         # app name, icons and colors for installing
+├── sw.js                 # offline support (bump CACHE when the list of cached files changes)
+├── assets/
+│   ├── app.js            # screens and buttons
+│   ├── logic.js          # the money math: splitting, balances, settle up, sharing, merging
+│   ├── style.css         # dark theme
+│   ├── icons/            # app icons
+│   └── og.png            # preview image shown when the link is shared
+├── tools/make-icons.mjs  # makes the icons and og.png (node tools/make-icons.mjs)
+└── tests/                # checks for the money math, links and merging (node --test)
+```
+
+To try it locally, serve the folder with any static server (for example `python -m http.server 8080`) and open http://localhost:8080/.
+
+## 📜 License & Disclaimer
+
+[MIT](LICENSE). Evens is a **calculator for shared costs**, not a payment app: it never moves money. 🚫💳
+Your splits live only on your phone, so **export a backup** now and then if they matter to you. 🛟
+
+---
+
+Made with 💚 by João Barreto (linkedin.com/in/barretobit).
